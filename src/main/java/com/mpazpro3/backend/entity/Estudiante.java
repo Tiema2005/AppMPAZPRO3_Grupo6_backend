@@ -22,6 +22,13 @@ public class Estudiante {
     @Column(name = "password_hash", length = 100)
     private String passwordHash;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "rol", nullable = false, length = 25)
+    private RolUsuario rol = RolUsuario.ESTUDIANTE;
+
+    @Column(name = "apoderado_id")
+    private Long apoderadoId;
+
     public Estudiante() {
     }
 
@@ -65,5 +72,20 @@ public class Estudiante {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+    public RolUsuario getRol() {
+        return rol;
+    }
+
+    public void setRol(RolUsuario rol) {
+        this.rol = java.util.Objects.requireNonNull(rol);
+    }
+
+    public Long getApoderadoId() {
+        return apoderadoId;
+    }
+
+    public void setApoderadoId(Long apoderadoId) {
+        this.apoderadoId = apoderadoId;
     }
 }

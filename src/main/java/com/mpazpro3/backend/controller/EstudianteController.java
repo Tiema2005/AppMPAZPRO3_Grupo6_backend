@@ -1,5 +1,6 @@
 package com.mpazpro3.backend.controller;
 
+import com.mpazpro3.backend.dto.ActualizarPerfilRequest;
 import com.mpazpro3.backend.dto.EstudianteResponse;
 import com.mpazpro3.backend.dto.LoginEstudianteRequest;
 import com.mpazpro3.backend.dto.RegistroEstudianteRequest;
@@ -43,13 +44,15 @@ public class EstudianteController {
             HttpServletRequest request
     ) {
 
-        EstudianteResponse estudiante = servicio.iniciarSesion(datos);
+        var autenticada = servicio.iniciarSesionConHuella(datos);
+        EstudianteResponse estudiante = autenticada.estudiante();
 
         HttpSession sesion = request.getSession(true);
 
         request.changeSessionId();
 
         sesion.setAttribute("estudianteId", estudiante.id());
+        sesion.setAttribute(com.mpazpro3.backend.security.HuellaSesion.ATRIBUTO, autenticada.huella());
 
         return ResponseEntity.ok(estudiante);
     }
@@ -79,6 +82,24 @@ public class EstudianteController {
         );
     }
 
+
+    @PutMapping("/perfil")
+    public ResponseEntity<EstudianteResponse> actualizarPerfil(
+            @Valid @RequestBody ActualizarPerfilRequest datos,
+            HttpServletRequest request
+    ) {
+        HttpSession sesion = request.getSession(false);
+        if (sesion == null ||
+                !(sesion.getAttribute("estudianteId") instanceof Long estudianteId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Debes iniciar sesion"
+            );
+        }
+        return ResponseEntity.ok(
+                servicio.actualizarPerfil(estudianteId, datos)
+        );
+    }
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(

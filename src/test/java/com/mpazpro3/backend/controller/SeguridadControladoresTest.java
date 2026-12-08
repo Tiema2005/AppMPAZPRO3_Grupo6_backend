@@ -37,6 +37,9 @@ class SeguridadControladoresTest {
     private EstudianteService estudiantes;
 
     @MockitoBean
+    private com.mpazpro3.backend.repository.EstudianteRepository repositorioSesiones;
+
+    @MockitoBean
     private MetaEstudioService metas;
 
     @MockitoBean
@@ -138,6 +141,11 @@ class SeguridadControladoresTest {
     private MockHttpSession sesionEstudiante(Long id) {
         MockHttpSession sesion = new MockHttpSession();
         sesion.setAttribute("estudianteId", id);
+        var cuenta = new com.mpazpro3.backend.entity.Estudiante();
+        cuenta.setPasswordHash("hash-ficticio-para-prueba-de-controlador");
+        when(repositorioSesiones.findById(id)).thenReturn(java.util.Optional.of(cuenta));
+        sesion.setAttribute(com.mpazpro3.backend.security.HuellaSesion.ATRIBUTO,
+            com.mpazpro3.backend.security.HuellaSesion.de(cuenta.getPasswordHash()));
         return sesion;
     }
 }

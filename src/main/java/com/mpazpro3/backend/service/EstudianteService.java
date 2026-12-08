@@ -1,5 +1,6 @@
 package com.mpazpro3.backend.service;
 
+import com.mpazpro3.backend.dto.ActualizarPerfilRequest;
 import com.mpazpro3.backend.dto.EstudianteResponse;
 import com.mpazpro3.backend.dto.LoginEstudianteRequest;
 import com.mpazpro3.backend.dto.RegistroEstudianteRequest;
@@ -69,9 +70,12 @@ public class EstudianteService {
     }
 
     @Transactional(readOnly = true)
-    public EstudianteResponse iniciarSesion(
-            LoginEstudianteRequest datos
-    ) {
+    public EstudianteResponse iniciarSesion(LoginEstudianteRequest datos) {
+        return iniciarSesionConHuella(datos).estudiante();
+    }
+
+    @Transactional(readOnly = true)
+    public SesionAutenticada iniciarSesionConHuella(LoginEstudianteRequest datos) {
 
         String correo = datos.correo()
                 .trim()
@@ -95,7 +99,7 @@ public class EstudianteService {
             );
         }
 
-        return convertirRespuesta(estudiante);
+        return new SesionAutenticada(convertirRespuesta(estudiante), com.mpazpro3.backend.security.HuellaSesion.de(hash));
     }
 
 
@@ -111,6 +115,30 @@ public class EstudianteService {
         return convertirRespuesta(estudiante);
     }
 
+    @Transactional
+    public EstudianteResponse actualizarPerfil(
+            Long id,
+            ActualizarPerfilRequest datos
+    ) {
+        Estudiante estudiante = repositorio.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Estudiante no encontrado"
+                ));
+
+        String nombre = datos.nombre().trim();
+        if (nombre.isEmpty() || nombre.length() > 120) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "El nombre debe tener entre 1 y 120 caracteres"
+            );
+        }
+
+        // No modifica correo, curso, rol, contrasena ni propietario de datos.
+        estudiante.setNombre(nombre);
+        return convertirRespuesta(repositorio.save(estudiante));
+    }
+
     private EstudianteResponse convertirRespuesta(
             Estudiante estudiante
     ) {
@@ -118,7 +146,8 @@ public class EstudianteService {
                 estudiante.getId(),
                 estudiante.getNombre(),
                 estudiante.getCorreo(),
-                estudiante.getCurso()
+                estudiante.getCurso(),
+                estudiante.getRol() == null ? "ESTUDIANTE" : estudiante.getRol().name()
         );
     }
 }
