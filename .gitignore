@@ -39,7 +39,8 @@ target/
 .env.*
 !.env.example
 *.jks
-*.keystoretarget/
+*.keystore
+target/
 *.log
 .env
 .env.*
@@ -54,3 +55,8 @@ application-local.properties
 application-prod.properties
 .idea/
 .vscode/
+
+# Auditorias locales y claves
+/auditoria_seguridad_mpaz.txt
+/revision_seguridad_final.txt
+*.p12
