@@ -49,21 +49,23 @@ Ejemplo de configuración local propuesta, no ejecutada como parte de esta revis
 
 ## Persistencia y migraciones
 
-Entidades principales: `estudiantes`, `metas_estudio`, `progreso`, `progreso_detallado`, `codigo_recuperacion`.
+Entidades principales: `estudiantes`, `metas_estudio`, `progreso`, `progreso_detallado`, `codigo_recuperacion`, `invitacion_registro`.
 
 - `sql/01_roles_y_apoderados.sql`: amplía el esquema anterior con roles y relación alumno-apoderado.
 - `sql/02_recuperacion_contrasena.sql`: tabla de recuperación e índice de vencimiento.
 
-Ambas migraciones ya fueron aplicadas al RDS del laboratorio. **No volver a ejecutarlas allí.** En una copia de esquema antiguo, respaldar la base y aplicar en orden, verificando primero sus columnas y restricciones. El registro público crea estudiantes; el primer administrador se provisiona mediante una operación controlada por el responsable de la base de datos, no mediante un endpoint público.
+- `sql/03_invitaciones_registro.sql`: tabla de invitaciones, restricciones e índice de vencimiento.
+
+Las tres migraciones ya fueron aplicadas al RDS del laboratorio. **No volver a ejecutarlas allí.** En una copia de esquema antiguo, respaldar la base y aplicar en orden, verificando primero sus columnas y restricciones. El registro público crea estudiantes libremente y permite otros roles con invitación autorizada; el primer administrador se provisiona mediante una operación controlada por el responsable de la base de datos, no mediante un endpoint público.
 
 ## API REST
 
-Base pública al 10-12-2026: `https://32-198-12-127.sslip.io`.
+Base pública al 11-12-2026: `https://3-214-253-72.sslip.io`.
 
 | Método y ruta | Función |
 |---|---|
 | `GET /api/estado` | Estado del servicio |
-| `POST /api/estudiantes/registro` | Registrar estudiante |
+| `POST /api/estudiantes/registro` | Registrar cuenta por rol |
 | `POST /api/estudiantes/login` | Iniciar sesión |
 | `GET /api/estudiantes/perfil` | Consultar perfil |
 | `PUT /api/estudiantes/perfil` | Editar nombre |
@@ -78,6 +80,8 @@ Base pública al 10-12-2026: `https://32-198-12-127.sslip.io`.
 | `GET, PUT /api/progreso/detalle` | Consultar y guardar progreso detallado |
 | `GET /api/roles/yo` | Identidad y rol actuales |
 | `GET /api/roles/usuarios` | Listar usuarios (administrador) |
+| `POST /api/roles/usuarios` | Crear cuenta (administrador, 201) |
+| `POST /api/roles/invitaciones` | Crear invitación (administrador, 201) |
 | `PUT /api/roles/usuarios/{id}/rol` | Cambiar rol (administrador) |
 | `GET /api/roles/alumnos` | Listar alumnos autorizados |
 | `GET /api/roles/alumnos/{id}/progreso` | Consultar progreso autorizado |
@@ -89,7 +93,9 @@ Los cuerpos se envían como JSON. Tras `login`, conservar la cookie de sesión p
 
 | Operación | Campos JSON |
 |---|---|
-| Registro | `nombre`, `correo`, `contrasena` |
+| Registro | `nombre`, `correo`, `contrasena`, `rol` (opcional), `codigoInvitacion` (según rol) |
+| Crear usuario autorizado | `nombre`, `correo`, `contrasena`, `rol` |
+| Crear invitación | `correo`, `rol`; devuelve `codigo`, `correo`, `rol`, `venceEn` |
 | Login | `correo`, `contrasena` |
 | Actualización de perfil | `nombre` |
 | Solicitud de recuperación | `correo` |
@@ -109,20 +115,22 @@ Los cuerpos se envían como JSON. Tras `login`, conservar la cookie de sesión p
 | ESTUDIANTE | Datos propios; no puede listar alumnos desde el módulo de roles. |
 | DOCENTE | Alumnos del mismo curso y su progreso. |
 | APODERADO | Alumnos vinculados y su progreso. |
-| ADMINISTRADOR | Usuarios, modificación de roles, vinculación de apoderados y progreso de alumnos. |
+| ADMINISTRADOR | Usuarios, creación de cuentas e invitaciones, modificación de roles, vinculación de apoderados y progreso de alumnos. |
 
 Autenticación mediante sesión HTTP (no JWT), BCrypt para contraseñas, renovación del ID de sesión al iniciar sesión e invalidación de sesiones anteriores tras recuperación. Los códigos de recuperación se generan mediante SecureRandom, se almacenan como SHA-256, vencen a los 10 minutos y son de un solo uso. La solicitud se limita a una cada 90 segundos por cuenta.
 
 El filtro de recuperación usa ventanas de 60 segundos, con límites de 10 solicitudes y 20 confirmaciones por IP, y 60 solicitudes y 120 confirmaciones globales por instancia. Responde 429 y `Retry-After: 60` al superar los límites. Caddy sobrescribe `X-MPAZ-Client-IP`; el backend confía en este encabezado solo cuando la conexión procede de loopback. Mantener el puerto 8080 no expuesto directamente a Internet.
 
+Las invitaciones para roles privilegiados caducan en 30 minutos, se vinculan al correo y rol, se almacenan con hash SHA-256 y se consumen una sola vez. La creación directa y la generación de invitaciones exigen sesión administrativa. Los códigos se comparten por canal privado, no se envían automáticamente por correo.
+
 ## Despliegue académico y operación
 
-EC2 Ubuntu ejecuta el servicio systemd `mpaz-backend`, con JAR `/home/ubuntu/mpaz-backend.jar`. Caddy expone HTTPS; las credenciales de PostgreSQL y SMTP se suministran al servicio mediante archivos de entorno privados. La IP pública puede cambiar tras detener/iniciar EC2. Verificar presupuesto, estado de EC2/RDS y dirección antes de la defensa. No cambiar DNS o detener servicios sin planificar la actualización del APK.
+EC2 Ubuntu ejecuta el servicio systemd `mpaz-backend`, con JAR `/home/ubuntu/mpaz-backend.jar`. Caddy expone HTTPS; las credenciales de PostgreSQL y SMTP se suministran al servicio mediante archivos de entorno privados. La Elastic IP 3.214.253.72 se mantuvo tras detener/iniciar EC2. No liberarla mientras se utilice el APK. Verificar presupuesto, estado de EC2/RDS y dirección antes de la defensa. No cambiar DNS o detener servicios sin planificar la actualización del APK.
 
 Configuración Caddy registrada:
 
 ```caddyfile
-32-198-12-127.sslip.io {
+3-214-253-72.sslip.io {
     reverse_proxy 127.0.0.1:8080 {
         header_up X-MPAZ-Client-IP {remote_host}
     }
@@ -131,7 +139,7 @@ Configuración Caddy registrada:
 
 Para actualizar el JAR, comprobar SHA-256, respaldar el artefacto anterior y la configuración, detener el servicio, instalar, iniciar y verificar endpoints. No repetir las migraciones ya aplicadas. Restaurar el respaldo si falla el arranque. No se publican credenciales ni archivos de claves.
 
-## Pruebas y evidencias (10-12-2026)
+## Pruebas y evidencias (11-12-2026)
 
 | Suite | Aprobadas |
 |---|---:|
@@ -140,17 +148,18 @@ Para actualizar el JAR, comprobar SHA-256, respaldar el artefacto anterior y la 
 | Recuperación y sesiones | 8 |
 | Límite de recuperación | 5 |
 | Aislamiento de estudiantes | 8 |
-| **Total** | **30** |
+| Registro por roles e invitaciones | 6 |
+| **Total** | **36** |
 
-0 fallos, 0 errores, 0 omitidas. `mvn clean verify`: BUILD SUCCESS. Informes en `target/surefire-reports/`. Commit de código validado: `2a49413`.
+0 fallos, 0 errores, 0 omitidas. `mvn clean verify`: BUILD SUCCESS. Informes en `target/surefire-reports/`.
 
 En AWS se comprobó HTTPS 200, endpoint privado sin sesión 401, autenticación de los cuatro roles, recuperación real por Gmail, límites HTTP 429 (solicitud 11 y confirmación 21 aun alterando el encabezado del cliente), CRUD de metas y aislamiento HTTP 404. Las pruebas de confirmación de límites utilizaron cuerpos inválidos, sin cambiar datos. Se eliminó la meta de prueba.
 
-JAR desplegado (SHA-256): `94CEC73A1172D2F7525F1D4AF542E2D01EE29F48C43BEEF9752AFBE42AF3DD6E`.
+El 11-12-2026 se verificó la integridad del JAR transferido, se respaldó PostgreSQL y se aplicó la migración 03. Se observaron 19 usuarios existentes antes del nuevo despliegue. El servicio respondió por HTTPS y las rutas GET /api/roles/yo, POST /api/roles/usuarios y POST /api/roles/invitaciones devolvieron 401 sin sesión. El equipo confirmó el registro y creación de cuentas por rol desde el APK. Respaldo privado: `/var/backups/mpaz/registro_roles_20261211_145815` (catálogo comprobado, restauración completa no ensayada).
 
 ## Limitaciones
 
-Servicio académico de una instancia, sujeto al presupuesto e IP pública dinámica del laboratorio. Los contadores de recuperación se reinician con el proceso y no son distribuidos. Quedan por revisar la concurrencia de solicitudes de recuperación y las diferencias de tiempo de respuesta entre cuentas existentes e inexistentes. No equivale a una auditoría integral. La validación física del APK actualizado sigue pendiente.
+Servicio académico de una instancia, sujeto al presupuesto y conservación de recursos del laboratorio. Los contadores de recuperación se reinician con el proceso y no son distribuidos. Quedan por revisar la concurrencia de solicitudes de recuperación y las diferencias de tiempo de respuesta entre cuentas existentes e inexistentes. No equivale a una auditoría integral. Las comprobaciones físicas fueron reportadas por el equipo; no constituyen una auditoría integral.
 
 ## Equipo
 
